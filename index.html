@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تحميل فيديوهات اليوتيوب مجاناً</title>
+    <style>
+        .downloader-container {
+            max-width: 600px;
+            margin: 40px auto;
+            padding: 30px;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            text-align: center;
+        }
+        .downloader-container h2 {
+            color: #ff0000;
+            margin-bottom: 20px;
+        }
+        .downloader-container p { color: #555; font-size: 15px; }
+        .downloader-container input[type="text"] {
+            width: 100%; padding: 12px 20px; margin: 10px 0; box-sizing: border-box;
+            border: 2px solid #ccc; border-radius: 8px; font-size: 16px; outline: none;
+            text-align: left; direction: ltr;
+        }
+        .downloader-container input[type="text"]:focus { border-color: #ff0000; }
+        .select-style {
+            width: 100%; padding: 12px; margin: 10px 0; border-radius: 8px;
+            border: 2px solid #ccc; font-size: 16px; outline: none;
+        }
+        .downloader-container button {
+            width: 100%; background-color: #ff0000; color: white; padding: 14px 20px;
+            margin: 8px 0; border: none; border-radius: 8px; cursor: pointer;
+            font-size: 16px; font-weight: bold; transition: background 0.3s;
+        }
+        .downloader-container button:hover { background-color: #cc0000; }
+        .loading { display: none; margin: 15px 0; color: #666; font-weight: bold; }
+        .result-box { display: none; margin-top: 25px; padding: 15px; border: 1px solid #e0e0e0; border-radius: 8px; background: #f9f9f9; }
+        .download-btn { display: inline-block; background-color: #28a745; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold; margin-top: 10px; }
+        .error-box { color: #d9534f; margin-top: 15px; padding: 12px; background-color: #fdf7f7; border: 1px solid #d9534f; border-radius: 5px; display: none; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+<div class="downloader-container">
+    <h2>محمل اليوتيوب السريع والمستقر</h2>
+    <p>ضع رابط الفيديو، اختر الصيغة، واضغط جلب الرابط للتحميل المباشر</p>
+    
+    <input type="text" id="videoUrl" placeholder="https://www.youtube.com/watch?v=...">
+    
+    <select id="downloadType" class="select-style">
+        <option value="video">تحميل فيديو عالي الجودة (MP4)</option>
+        <option value="audio">تحميل صوت فقط (MP3 / Audio)</option>
+    </select>
+
+    <button onclick="fetchDownloadLink()">جلب رابط التحميل</button>
+    
+    <div class="loading" id="loading">جاري جلب روابط التحميل المباشرة والآمنة... برجاء الانتظار ثواني...</div>
+    <div class="error-box" id="errorBox"></div>
+    
+    <div class="result-box" id="resultBox">
+        <h3 id="videoTitle">🎉 تم تجهيز الرابط المباشر!</h3>
+        <a href="#" id="downloadLink" class="download-btn" target="_blank" rel="noopener noreferrer">اضغط هنا لبدء التنزيل الفوري</a>
+    </div>
+</div>
+
+<script>
+// دالة استخراج معرف الفيديو (Video ID)
+function getYouTubeId(url) {
+    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
+    const match = url.match(regExp);
+    return (match && match[2].length === 11) ? match[2] : url;
+}
+
+async function fetchDownloadLink() {
+    const videoUrl = document.getElementById('videoUrl').value.trim();
+    const downloadType = document.getElementById('downloadType').value;
+    const loading = document.getElementById('loading');
+    const resultBox = document.getElementById('resultBox');
+    const errorBox = document.getElementById('errorBox');
+    const downloadLink = document.getElementById('downloadLink');
+    const videoTitle = document.getElementById('videoTitle');
+
+    if (!videoUrl) {
+        alert('برجاء وضع رابط الفيديو أولاً!');
+        return;
+    }
+
+    const videoId = getYouTubeId(videoUrl);
+
+    loading.style.display = 'block';
+    resultBox.style.display = 'none';
+    errorBox.style.display = 'none';
+
+    // استخدام أحد خوادم Invidious المستقرة جداً والمفتوحة للمتصفحات بدون مشاكل CORS
+    const apiUrl = `https://invidious.nerdvpn.de/api/v1/videos/${videoId}`;
+
+    try {
+        const response = await fetch(apiUrl);
+        if (!response.ok) throw new Error('فشل السيرفر في التعرف على هذا الفيديو، تأكد من صحة الرابط.');
+
+        const data = await response.json();
+        
+        if (data && data.title) {
+            videoTitle.innerText = data.title;
+        }
+
+        let targetStream = null;
+
+        if (downloadType === 'audio') {
+            // البحث عن ملفات الصوت فقط المتوفرة
+            if (data.adaptiveFormats && data.adaptiveFormats.length > 0) {
+                targetStream = data.adaptiveFormats.find(f => f.type.includes('audio'));
+            }
+        } else {
+            // البحث عن صيغ الفيديو الشاملة (صوت وصورة معاً)
+            if (data.formatStreams && data.formatStreams.length > 0) {
+                targetStream = data.formatStreams[data.formatStreams.length - 1]; // جلب أعلى جودة مدمجة متاحة
+            }
+        }
+
+        if (targetStream && targetStream.url) {
+            downloadLink.href = targetStream.url;
+            loading.style.display = 'none';
+            resultBox.style.display = 'block';
+        } else {
+            throw new Error('لم نجد روابط مباشرة مناسبة لهذه الصيغة المحددة.');
+        }
+
+    } catch (error) {
+        loading.style.display = 'none';
+        errorBox.style.display = 'block';
+        errorBox.innerHTML = `❌ <b>حدث خطأ:</b> ${error.message}`;
+    }
+}
+</script>
+
+</body>
+</html>
